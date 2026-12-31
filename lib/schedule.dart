@@ -259,7 +259,7 @@ class _Sheet extends StatelessWidget {
   final SchedulePerson person;
   final String semester;
 
-  static const double _timeW = 78;
+  static const double _timeW = 88;
   static const double _dayW = 104;
   static const double _tableW = _timeW + _dayW * 6;
 
@@ -344,8 +344,8 @@ class _Sheet extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _SignBlock(label: 'عميد الكلية', name: _sign[person.faculty]![0]),
                   _SignBlock(label: 'وكيل الكلية', name: _sign[person.faculty]![1]),
+                  _SignBlock(label: 'عميد الكلية', name: _sign[person.faculty]![0]),
                 ],
               ),
             ],
@@ -380,18 +380,10 @@ class _Sheet extends StatelessWidget {
     return TableRow(
       children: [
         _cell(
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(t[0],
-                  style: const TextStyle(
-                      fontSize: 10, fontWeight: FontWeight.w700)),
-              Text(t[1],
-                  style: const TextStyle(
-                      fontSize: 10, fontWeight: FontWeight.w700)),
-            ],
-          ),
-          color: const Color(0xFFDEEAF6),
+          Text('${t[0]} - ${t[1]}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800)),
+          color: const Color(0xFF9DC3E6),
         ),
         for (var d = 0; d < 6; d++)
           _cell(here[d] == null
