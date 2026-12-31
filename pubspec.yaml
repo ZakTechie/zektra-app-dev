@@ -30,6 +30,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/university_logo.png
+    - assets/faculty_logo.jpg
+    - assets/schedules.json
 
 # Splash الأصلي (قبل ما Flutter يشتغل) - بنفس لون الـ Splash المتحرك
 flutter_native_splash:
