@@ -9,7 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ====== عنوان السيرفر (لازم يكون متاح من النت عشان الدكاترة يسجّلوا من الداتا/واي فاي بتاعهم) ======
-const String kBaseUrl = 'http://41.33.119.19:3000';
+const String kBaseUrl = 'https://desktop-c5n5hss.tailcb0913.ts.net';
 const String kAppName = 'SGU Attendance';
 
 // رقم النسخة: زوّده بواحد مع كل APK/IPA جديد
