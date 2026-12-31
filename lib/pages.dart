@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 
 import 'api.dart';
+import 'schedule.dart';
 import 'location_gate.dart';
 import 'sweet_alert.dart';
 
@@ -498,6 +499,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => SchedulePage(code: Api.code)),
+                ),
+                icon: const Icon(Icons.calendar_month),
+                label: const Text('جدولي',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  side: BorderSide(color: _navy.withValues(alpha: 0.4)),
+                  foregroundColor: _navy,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                ),
+              ),
             ),
             if (_busy)
               const Padding(

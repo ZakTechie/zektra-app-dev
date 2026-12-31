@@ -26,6 +26,7 @@ class ApiResult {
 class Api {
   static String? token;
   static String? name;
+  static String? code; // كود الدخول (الرقم التعريفي) — بيستخدمه جدول المحاضرات
   static String deviceId = '';
   // مش null معناها لازم تحديث
   static final ValueNotifier<Map<String, dynamic>?> update = ValueNotifier(null);
@@ -35,6 +36,7 @@ class Api {
     final p = await SharedPreferences.getInstance();
     token = p.getString('token');
     name = p.getString('name');
+    code = p.getString('code');
     baseUrl = kBaseUrl;
     await p.remove('base_url');
     var id = p.getString('device_id');
@@ -130,9 +132,11 @@ class Api {
     if (r.ok) {
       token = r.data['token'] as String;
       name = r.data['name'] as String;
+      code = username.trim();
       final p = await SharedPreferences.getInstance();
       await p.setString('token', token!);
       await p.setString('name', name!);
+      await p.setString('code', code!);
     }
     return r;
   }
@@ -153,8 +157,10 @@ class Api {
   static Future<void> logout() async {
     token = null;
     name = null;
+    code = null;
     final p = await SharedPreferences.getInstance();
     await p.remove('token');
     await p.remove('name');
+    await p.remove('code');
   }
 }
