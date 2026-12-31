@@ -148,7 +148,6 @@ class ScheduleRepo {
 
 // ==================== الشاشة ====================
 
-const _dayNames = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const _dayNamesEn = ['Sat.', 'Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thur.'];
 
 const _sign = <String, List<String>>{
