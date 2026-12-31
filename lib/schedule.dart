@@ -380,9 +380,13 @@ class _Sheet extends StatelessWidget {
     return TableRow(
       children: [
         _cell(
-          Text('${t[0]} - ${t[1]}',
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800)),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text('${t[0]} - ${t[1]}',
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800)),
+          ),
           color: const Color(0xFF9DC3E6),
         ),
         for (var d = 0; d < 6; d++)
