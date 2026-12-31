@@ -325,8 +325,16 @@ class _Sheet extends StatelessWidget {
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
                   width: _tableW,
-                  child: Table(
-                    defaultVerticalAlignment: TableCellVerticalAlignment.fill,
+                  child: Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: 0,
+                        width: _timeW,
+                        child: Container(color: const Color(0xFF9DC3E6)),
+                      ),
+                      Table(
                     border: TableBorder.all(color: const Color(0xFF94A3B8), width: 1),
                     columnWidths: {
                       0: const FixedColumnWidth(_timeW),
@@ -336,6 +344,8 @@ class _Sheet extends StatelessWidget {
                     children: [
                       _headerRow(),
                       ...person.times.map(_timeRow),
+                    ],
+                      ),
                     ],
                   ),
                 ),
