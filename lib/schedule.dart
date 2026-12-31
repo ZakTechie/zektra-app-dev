@@ -326,6 +326,7 @@ class _Sheet extends StatelessWidget {
                 child: SizedBox(
                   width: _tableW,
                   child: Table(
+                    defaultVerticalAlignment: TableCellVerticalAlignment.fill,
                     border: TableBorder.all(color: const Color(0xFF94A3B8), width: 1),
                     columnWidths: {
                       0: const FixedColumnWidth(_timeW),
