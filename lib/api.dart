@@ -13,7 +13,7 @@ const String kBaseUrl = 'https://desktop-c5n5hss.tailcb0913.ts.net';
 const String kAppName = 'SGU Attendance';
 
 // رقم النسخة: زوّده بواحد مع كل APK/IPA جديد
-const int kAppBuild = 2;
+const int kAppBuild = 3;
 
 class ApiResult {
   final int status;
