@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'location_gate.dart';
 import 'notification_service.dart';
+import 'offline_gate.dart';
 import 'splash_screen.dart';
 import 'update_gate.dart';
 
@@ -33,7 +34,8 @@ class SguApp extends StatelessWidget {
       // البوابة الإجبارية لـ GPS بتغطي كل الشاشات (Splash / Login / Home)
       builder: (context, child) => Directionality(
           textDirection: TextDirection.rtl,
-          child: UpdateGate(child: LocationGate(child: child!))),
+          child: UpdateGate(
+              child: OfflineGate(child: LocationGate(child: child!)))),
       home: const SplashScreen(),
     );
   }

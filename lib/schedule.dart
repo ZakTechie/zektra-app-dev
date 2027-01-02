@@ -1,11 +1,21 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'schedule_xlsx.dart';
 
 // ==================== البيانات ====================
 
@@ -148,8 +158,13 @@ class ScheduleRepo {
 
 // ==================== الشاشة ====================
 
-const _dayNames = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'];
 const _dayNamesEn = ['Sat.', 'Sun.', 'Mon.', 'Tue.', 'Wed.', 'Thur.'];
+
+const _uniLogo = 'assets/university_logo.png';
+const _facLogo = 'assets/faculty_logo.jpg';
+
+String _hoursText(double h) =>
+    h % 1 == 0 ? h.toStringAsFixed(0) : h.toStringAsFixed(1);
 
 const _sign = <String, List<String>>{
   'الحاسبات والمعلومات': ['أ.د. مصطفي جاد الحق', 'أ.د. رشدي فاروق'],
@@ -197,9 +212,163 @@ class _SchedulePageState extends State<SchedulePage> {
     }
   }
 
+  bool _exporting = false;
+
+  /// بيرسم نفس ويدجت الجدول اللي على الشاشة (بعرض ثابت وبعيد عن العين)
+  /// ويرجّعه صورة، عشان الملف يطلع نفس الشكل بالظبط والعربي مظبوط.
+  Future<Uint8List> _captureSheet(SchedulePerson person) async {
+    for (final path in [_uniLogo, _facLogo]) {
+      if (!mounted) break;
+      await precacheImage(AssetImage(path), context, onError: (_, __) {});
+    }
+    if (!mounted) throw Exception('الشاشة اتقفلت');
+
+    final key = GlobalKey();
+    final entry = OverlayEntry(
+      builder: (context) => Positioned(
+        left: -10000,
+        top: 0,
+        width: 900,
+        child: MediaQuery(
+          // حجم خط ثابت مهما كانت إعدادات الموبايل
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+          child: RepaintBoundary(
+            key: key,
+            child: Material(
+              color: Colors.white,
+              child: _Sheet(person: person),
+            ),
+          ),
+        ),
+      ),
+    );
+    Overlay.of(context).insert(entry);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      await Future.delayed(const Duration(milliseconds: 100));
+      await WidgetsBinding.instance.endOfFrame;
+      final boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await boundary.toImage(pixelRatio: 3);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    } finally {
+      entry.remove();
+    }
+  }
+
+  Future<Uint8List> _buildPdf(SchedulePerson person) async {
+    final picture = pw.MemoryImage(await _captureSheet(person));
+    final doc = pw.Document();
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.all(20),
+        build: (_) =>
+            pw.Center(child: pw.Image(picture, fit: pw.BoxFit.contain)),
+      ),
+    );
+    return doc.save();
+  }
+
+  Future<Uint8List?> _asset(String path) async {
+    try {
+      final d = await rootBundle.load(path);
+      return d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<Uint8List> _buildExcel(SchedulePerson person) async {
+    final sign = _sign[person.faculty];
+    return buildScheduleXlsx(
+      titleEn: 'Faculty of Computer and Information',
+      termEn: 'Fall Term Time Table 2026 - 2027',
+      titleAr: 'جدول العبئ التدريسي',
+      nameLine: '${person.title} / ${person.name}',
+      infoLine:
+          'الكود ${person.code} • ${person.faculty} • ${_hoursText(person.hours)} ساعة أسبوعياً',
+      dayNames: _dayNamesEn,
+      emptyNote: 'الكود ده موجود، بس مفيش له سكاشن مسجّلة في الجدول الحالي.',
+      rows: [
+        for (final t in person.times)
+          XlsxRow('${t[0]} - ${t[1]}', [
+            for (var d = 0; d < 6; d++)
+              [
+                for (final s in person.slots)
+                  if (s.day == d && s.start == t[0] && s.end == t[1])
+                    [s.course, '${s.kind} ${s.group}', s.room],
+              ],
+          ]),
+      ],
+      rightLogo: await _asset(_uniLogo),
+      leftLogo: await _asset(_facLogo),
+      signatures: sign == null
+          ? const []
+          : [
+              ['وكيل الكلية', sign[1]],
+              ['عميد الكلية', sign[0]],
+            ],
+    );
+  }
+
+  Future<void> _export(SchedulePerson person, {required bool pdf}) async {
+    if (_exporting) return;
+    setState(() => _exporting = true);
+    final label = pdf ? 'PDF' : 'Excel';
+    try {
+      final bytes =
+          pdf ? await _buildPdf(person) : await _buildExcel(person);
+      final dir = await getApplicationDocumentsDirectory();
+      final file = File(
+          '${dir.path}/schedule_${person.code}.${pdf ? 'pdf' : 'xlsx'}');
+      await file.writeAsBytes(bytes);
+      await OpenFilex.open(file.path);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم حفظ $label: ${file.path}')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تصدير $label: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Widget _downloadButtons(SchedulePerson person) => Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 10,
+          runSpacing: 6,
+          children: [
+            OutlinedButton.icon(
+              onPressed:
+                  _exporting ? null : () => _export(person, pdf: true),
+              icon: const Icon(Icons.picture_as_pdf, color: Colors.red),
+              label: const Text('تحميل PDF'),
+            ),
+            OutlinedButton.icon(
+              onPressed:
+                  _exporting ? null : () => _export(person, pdf: false),
+              icon: const Icon(Icons.table_chart, color: Colors.green),
+              label: const Text('تحميل Excel'),
+            ),
+          ],
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final code = (widget.code ?? Api.code ?? '').trim();
+    final person = _data?.people[code];
     return Scaffold(
       appBar: AppBar(
         title: const Text('جدولي', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -244,49 +413,42 @@ class _SchedulePageState extends State<SchedulePage> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        _Sheet(person: person, semester: data.semester),
-      ],
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Sheet(person: person, actions: _downloadButtons(person)),
+        ],
+      ),
     );
   }
 }
 
 class _Sheet extends StatelessWidget {
-  const _Sheet({required this.person, required this.semester});
+  const _Sheet({required this.person, this.actions});
 
   final SchedulePerson person;
-  final String semester;
 
-  static const double _timeW = 88;
-  static const double _dayW = 104;
-  static const double _tableW = _timeW + _dayW * 6;
+  /// أزرار التحميل تحت سطر الساعات (مش بتظهر في الملف المتصدّر)
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) {
     final navy = const Color(0xFF1A237E);
-    final hours = person.hours % 1 == 0
-        ? person.hours.toStringAsFixed(0)
-        : person.hours.toStringAsFixed(1);
+    final hours = _hoursText(person.hours);
 
-    return Card(
-      elevation: 0,
+    return Container(
+      width: double.infinity,
       color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: const [
-                _Logo(path: 'assets/university_logo.png'),
-                _Logo(path: 'assets/faculty_logo.jpg'),
+                _Logo(path: _uniLogo),
+                _Logo(path: _facLogo),
               ],
             ),
             const SizedBox(height: 8),
@@ -298,7 +460,7 @@ class _Sheet extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 11.5, color: Color(0xFF334155))),
             const SizedBox(height: 6),
-            const Text('جدول العبء التدريسي',
+            const Text('جدول العبئ التدريسي',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
@@ -310,6 +472,7 @@ class _Sheet extends StatelessWidget {
             Text('الكود ${person.code} • ${person.faculty} • $hours ساعة أسبوعياً',
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 10.5, color: Color(0xFF64748B))),
+            if (actions != null) actions!,
             const SizedBox(height: 10),
             if (person.times.isEmpty)
               const Padding(
@@ -321,34 +484,40 @@ class _Sheet extends StatelessWidget {
                 ),
               )
             else
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: _tableW,
-                  child: Stack(
-                    children: [
-                      Positioned(
-                        top: 0,
-                        bottom: 0,
-                        right: 0,
-                        width: _timeW,
-                        child: Container(color: const Color(0xFF9DC3E6)),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final tableW = math.max(constraints.maxWidth, 560.0);
+                  return SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SizedBox(
+                      width: tableW,
+                      child: Stack(
+                        children: [
+                          Positioned(
+                            top: 0,
+                            bottom: 0,
+                            right: 0,
+                            width: tableW * (1.1 / (1.1 + 6 * 1.2)),
+                            child: Container(color: const Color(0xFF9DC3E6)),
+                          ),
+                          Table(
+                            border: TableBorder.all(
+                                color: const Color(0xFF94A3B8), width: 1),
+                            columnWidths: {
+                              0: const FlexColumnWidth(1.1),
+                              for (var i = 1; i <= 6; i++)
+                                i: const FlexColumnWidth(1.2),
+                            },
+                            children: [
+                              _headerRow(),
+                              ...person.times.map(_timeRow),
+                            ],
+                          ),
+                        ],
                       ),
-                      Table(
-                    border: TableBorder.all(color: const Color(0xFF94A3B8), width: 1),
-                    columnWidths: {
-                      0: const FixedColumnWidth(_timeW),
-                      for (var i = 1; i <= 6; i++)
-                        i: const FixedColumnWidth(_dayW),
-                    },
-                    children: [
-                      _headerRow(),
-                      ...person.times.map(_timeRow),
-                    ],
-                      ),
-                    ],
-                  ),
-                ),
+                    ),
+                  );
+                },
               ),
             if (_sign[person.faculty] != null) ...[
               const SizedBox(height: 14),
@@ -362,7 +531,6 @@ class _Sheet extends StatelessWidget {
             ],
           ],
         ),
-      ),
     );
   }
 
@@ -433,9 +601,9 @@ class _Sheet extends StatelessWidget {
   }
 
   Widget _cell(Widget child, {Color? color}) => Container(
-        constraints: const BoxConstraints(minHeight: 58),
+        constraints: const BoxConstraints(minHeight: 68),
         color: color,
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
         alignment: Alignment.center,
         child: child,
       );
